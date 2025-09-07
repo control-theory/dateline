@@ -19,7 +19,7 @@ type ParseResult struct {
 }
 
 var commonFormats = []string{
-	// ISO 8601 and variants
+	// ISO 8601 and variants (including Go reference format)
 	"2006-01-02T15:04:05Z07:00",
 	"2006-01-02T15:04:05Z",
 	"2006-01-02T15:04:05",
@@ -28,6 +28,15 @@ var commonFormats = []string{
 	"20060102T150405Z",
 	"20060102T150405",
 	"20060102",
+	
+	// Go specific formats
+	"Jan 2, 2006 at 3:04pm (MST)",
+	"Jan _2 15:04:05",
+	"Jan _2 15:04:05.000",
+	"Monday, 02-Jan-06 15:04:05 MST",
+	"Mon Jan 2 15:04:05 -0700 2006",
+	"02 Jan 06 15:04 MST",
+	"02 Jan 06 15:04 -0700",
 	
 	// Bracketed and parentheses formats
 	"[02/Jan/2006:15:04:05 -0700]",
