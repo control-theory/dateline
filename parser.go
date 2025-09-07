@@ -29,6 +29,15 @@ var commonFormats = []string{
 	"20060102T150405",
 	"20060102",
 	
+	// Bracketed and parentheses formats
+	"[02/Jan/2006:15:04:05 -0700]",
+	"[15/Mar/2024:14:30:45 +0000]",
+	"[2006-01-02T15:04:05Z]",
+	"[2006-01-02 15:04:05]",
+	"(2006-01-02T15:04:05Z)",
+	"(2006-01-02 15:04:05)",
+	"(Mon Jan _2 15:04:05 2006)",
+	
 	// RFC formats
 	"Mon, 02 Jan 2006 15:04:05 MST",
 	"Mon, 02 Jan 2006 15:04:05 -0700",
@@ -117,6 +126,19 @@ var commonFormats = []string{
 	"20060102_150405",
 	"2006-01-02_15-04-05",
 	
+	// Database formats (Oracle, etc.)
+	"02-Jan-06",
+	"02-JAN-06",
+	"02-Jan-2006",
+	"02-JAN-2006",
+	"02-Jan-06 15.04.05",
+	"02-JAN-2006 15:04:05.999999",
+	
+	// More technical formats
+	"2006.01.02_15:04:05",
+	"2006/01/02-15:04:05",
+	"02.01.2006-15:04:05",
+	
 	// 12-hour formats
 	"3:04 PM",
 	"3:04:05 PM",
@@ -141,7 +163,7 @@ var monthNames = map[string]time.Month{
 	"october": time.October, "oct": time.October,
 	"november": time.November, "nov": time.November,
 	"december": time.December, "dec": time.December,
-	// Add multilingual support
+	// French
 	"janvier": time.January, "février": time.February, "mars": time.March,
 	"avril": time.April, "mai": time.May, "juin": time.June,
 	"juillet": time.July, "août": time.August, "septembre": time.September,
@@ -155,20 +177,53 @@ var monthNames = map[string]time.Month{
 	"januar": time.January, "februar": time.February, "märz": time.March,
 	"juni": time.June, "juli": time.July,
 	"oktober": time.October, "dezember": time.December,
+	// Italian
+	"gennaio": time.January, "febbraio": time.February, 
+	"aprile": time.April, "maggio": time.May, "giugno": time.June,
+	"luglio": time.July, "settembre": time.September,
+	"ottobre": time.October, "dicembre": time.December,
+	// Portuguese
+	"janeiro": time.January, "fevereiro": time.February, "março": time.March,
+	"maio": time.May, "junho": time.June,
+	"julho": time.July, "setembro": time.September,
+	"outubro": time.October, "novembro": time.November,
 }
 
 var dateRegexes = []*regexp.Regexp{
+	// Bracketed formats (priority - check first)
+	regexp.MustCompile(`\[\d{1,2}/(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/\d{4}:\d{2}:\d{2}:\d{2}\s+[+-]\d{4}\]`),
+	regexp.MustCompile(`\[[^\]]*\d{4}[^\]]*\]`),
+	regexp.MustCompile(`\([^)]*\d{4}[^)]*\)`),
+	
 	// ISO formats
 	regexp.MustCompile(`\b\d{4}-\d{1,2}-\d{1,2}(?:[T\s]\d{1,2}:\d{1,2}(?::\d{1,2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?\b`),
 	regexp.MustCompile(`\b\d{8}(?:T\d{6}(?:Z)?)?\b`),
+	
+	// ISO Week formats
+	regexp.MustCompile(`\b\d{4}-W\d{1,2}(?:-\d)?\b`),
+	regexp.MustCompile(`\b\d{4}W\d{2}\d?\b`),
+	regexp.MustCompile(`\bW\d{1,2}[/\-]\d{4}\b`),
+	regexp.MustCompile(`\bCW\d{1,2}\s+\d{4}\b`),
+	
+	// Quarter formats
+	regexp.MustCompile(`\bQ[1-4]\s+\d{4}\b`),
+	regexp.MustCompile(`\b\d{4}\s+Q[1-4]\b`),
+	regexp.MustCompile(`\b\d{4}Q[1-4]\b`),
+	regexp.MustCompile(`\b[1-4]Q\d{4}\b`),
+	regexp.MustCompile(`\bQ[1-4][/\-]\d{4}\b`),
+	
+	// Database formats (Oracle, etc.)
+	regexp.MustCompile(`\b\d{1,2}-(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)-\d{2,4}\b`),
+	regexp.MustCompile(`\b\d{1,2}-(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-\d{2,4}\b`),
 	
 	// American/European date formats
 	regexp.MustCompile(`\b\d{1,2}[/\-\.]\d{1,2}[/\-\.]\d{2,4}\b`),
 	regexp.MustCompile(`\b\d{2,4}[/\-\.]\d{1,2}[/\-\.]\d{1,2}\b`),
 	
-	// Written dates
-	regexp.MustCompile(`\b(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{2,4})?\b`),
-	regexp.MustCompile(`\b\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?(?:,?\s+\d{2,4})?\b`),
+	// Written dates (multilingual)
+	regexp.MustCompile(`\b(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|januar|februar|märz|juni|juli|oktober|dezember)\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{2,4})?\b`),
+	regexp.MustCompile(`\b\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|mars|marzo|märz|mai|juin|julio|agosto)\.?(?:,?\s+\d{2,4})?\b`),
+	regexp.MustCompile(`\b\d{1,2}\s+de\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\s+de\s+\d{4}\b`),
 	
 	// Time patterns
 	regexp.MustCompile(`\b\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:\s*(?:AM|PM|am|pm|A\.M\.|P\.M\.|a|p))?\b`),
@@ -177,21 +232,16 @@ var dateRegexes = []*regexp.Regexp{
 	regexp.MustCompile(`\b\d{10,19}\b`),
 	regexp.MustCompile(`@\d{10,19}\b`),
 	
-	// Week formats
-	regexp.MustCompile(`\b\d{4}-W\d{1,2}(?:-\d)?\b`),
-	regexp.MustCompile(`\bW\d{1,2}[/\-]\d{4}\b`),
-	
-	// Quarter formats
-	regexp.MustCompile(`\bQ[1-4]\s*[/\-]?\s*\d{4}\b`),
-	regexp.MustCompile(`\b\d{4}\s*Q[1-4]\b`),
-	
 	// Asian formats
 	regexp.MustCompile(`\d{2,4}年\d{1,2}月\d{1,2}日`),
 	regexp.MustCompile(`\d{2,4}년\s*\d{1,2}월\s*\d{1,2}일`),
 	
 	// Log format
 	regexp.MustCompile(`\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s+\d{1,2}:\d{2}:\d{2}\b`),
-	regexp.MustCompile(`\[\d{1,2}/(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/\d{4}:\d{2}:\d{2}:\d{2}\s+[+-]\d{4}\]`),
+	
+	// Technical formats with underscores, special separators
+	regexp.MustCompile(`\b\d{8}_\d{6}\b`),
+	regexp.MustCompile(`\b\d{4}[_\-\.]\d{2}[_\-\.]\d{2}[_\-]\d{2}[_\-]\d{2}[_\-]\d{2}\b`),
 }
 
 func Parse(input string, removeDate bool) (*ParseResult, error) {
@@ -290,11 +340,36 @@ func tryParseDate(dateStr string) (time.Time, string, error) {
 	// Clean the string
 	dateStr = strings.TrimSpace(dateStr)
 	
+	// Try ISO week dates first
+	if t, format, err := parseISOWeek(dateStr); err == nil {
+		return t, format, nil
+	}
+	
+	// Try quarter formats
+	if t, format, err := parseQuarter(dateStr); err == nil {
+		return t, format, nil
+	}
+	
+	// Try bracketed formats by removing brackets
+	cleaned := dateStr
+	if (strings.HasPrefix(dateStr, "[") && strings.HasSuffix(dateStr, "]")) ||
+		(strings.HasPrefix(dateStr, "(") && strings.HasSuffix(dateStr, ")")) {
+		cleaned = dateStr[1 : len(dateStr)-1]
+		if t, format, err := tryParseDate(cleaned); err == nil {
+			return t, "bracketed_" + format, nil
+		}
+	}
+	
 	// Try all common formats
 	for _, format := range commonFormats {
 		if t, err := time.Parse(format, dateStr); err == nil {
 			return t, format, nil
 		}
+	}
+	
+	// Try multilingual month parsing
+	if t, format, err := parseMultilingualDate(dateStr); err == nil {
+		return t, format, nil
 	}
 	
 	// Try with normalized separators
@@ -309,9 +384,9 @@ func tryParseDate(dateStr string) (time.Time, string, error) {
 	}
 	
 	// Try removing ordinal suffixes
-	cleaned := regexp.MustCompile(`(\d+)(?:st|nd|rd|th)`).ReplaceAllString(dateStr, "$1")
-	if cleaned != dateStr {
-		return tryParseDate(cleaned)
+	ordinalCleaned := regexp.MustCompile(`(\d+)(?:st|nd|rd|th)`).ReplaceAllString(dateStr, "$1")
+	if ordinalCleaned != dateStr {
+		return tryParseDate(ordinalCleaned)
 	}
 	
 	return time.Time{}, "", fmt.Errorf("unable to parse date: %s", dateStr)
@@ -553,4 +628,186 @@ func FindAllDates(input string) ([]*ParseResult, error) {
 	}
 	
 	return results, nil
+}
+
+// parseISOWeek parses ISO week date formats like 2024-W11, 2024-W11-5
+func parseISOWeek(dateStr string) (time.Time, string, error) {
+	// 2024-W11 format
+	weekRe := regexp.MustCompile(`^(\d{4})-W(\d{1,2})$`)
+	if matches := weekRe.FindStringSubmatch(dateStr); matches != nil {
+		year, _ := strconv.Atoi(matches[1])
+		week, _ := strconv.Atoi(matches[2])
+		
+		// Calculate date from ISO week
+		jan1 := time.Date(year, time.January, 1, 0, 0, 0, 0, time.UTC)
+		// Find first Monday of the year
+		daysToMonday := (8 - int(jan1.Weekday())) % 7
+		if jan1.Weekday() == time.Sunday {
+			daysToMonday = 1
+		}
+		firstMonday := jan1.AddDate(0, 0, daysToMonday)
+		
+		weekDate := firstMonday.AddDate(0, 0, 7*(week-1))
+		return weekDate, "iso_week", nil
+	}
+	
+	// 2024-W11-5 format (with day)
+	weekDayRe := regexp.MustCompile(`^(\d{4})-W(\d{1,2})-(\d)$`)
+	if matches := weekDayRe.FindStringSubmatch(dateStr); matches != nil {
+		year, _ := strconv.Atoi(matches[1])
+		week, _ := strconv.Atoi(matches[2])
+		day, _ := strconv.Atoi(matches[3])
+		
+		// Calculate date from ISO week and day
+		jan1 := time.Date(year, time.January, 1, 0, 0, 0, 0, time.UTC)
+		daysToMonday := (8 - int(jan1.Weekday())) % 7
+		if jan1.Weekday() == time.Sunday {
+			daysToMonday = 1
+		}
+		firstMonday := jan1.AddDate(0, 0, daysToMonday)
+		
+		weekDate := firstMonday.AddDate(0, 0, 7*(week-1)+(day-1))
+		return weekDate, "iso_week_day", nil
+	}
+	
+	// 2024W115 format
+	compactWeekRe := regexp.MustCompile(`^(\d{4})W(\d{2})(\d)?$`)
+	if matches := compactWeekRe.FindStringSubmatch(dateStr); matches != nil {
+		year, _ := strconv.Atoi(matches[1])
+		week, _ := strconv.Atoi(matches[2])
+		day := 1
+		if matches[3] != "" {
+			day, _ = strconv.Atoi(matches[3])
+		}
+		
+		jan1 := time.Date(year, time.January, 1, 0, 0, 0, 0, time.UTC)
+		daysToMonday := (8 - int(jan1.Weekday())) % 7
+		if jan1.Weekday() == time.Sunday {
+			daysToMonday = 1
+		}
+		firstMonday := jan1.AddDate(0, 0, daysToMonday)
+		
+		weekDate := firstMonday.AddDate(0, 0, 7*(week-1)+(day-1))
+		return weekDate, "iso_week_compact", nil
+	}
+	
+	return time.Time{}, "", fmt.Errorf("not an ISO week format")
+}
+
+// parseQuarter parses quarter formats like Q1 2024, 2024 Q1, etc.
+func parseQuarter(dateStr string) (time.Time, string, error) {
+	quarterFormats := []struct {
+		re     *regexp.Regexp
+		format string
+	}{
+		{regexp.MustCompile(`^Q([1-4])\s+(\d{4})$`), "quarter_space"},
+		{regexp.MustCompile(`^(\d{4})\s+Q([1-4])$`), "quarter_year_first"},
+		{regexp.MustCompile(`^(\d{4})Q([1-4])$`), "quarter_compact"},
+		{regexp.MustCompile(`^([1-4])Q(\d{4})$`), "quarter_number_first"},
+		{regexp.MustCompile(`^Q([1-4])[/\-](\d{4})$`), "quarter_separator"},
+		{regexp.MustCompile(`^Q([1-4])-(\d{4})$`), "quarter_dash"},
+	}
+	
+	for _, qf := range quarterFormats {
+		matches := qf.re.FindStringSubmatch(dateStr)
+		if matches != nil {
+			var year, quarter int
+			var err error
+			
+			if qf.format == "quarter_year_first" {
+				year, _ = strconv.Atoi(matches[1])
+				quarter, _ = strconv.Atoi(matches[2])
+			} else if qf.format == "quarter_number_first" {
+				quarter, _ = strconv.Atoi(matches[1])
+				year, _ = strconv.Atoi(matches[2])
+			} else {
+				quarter, _ = strconv.Atoi(matches[1])
+				year, _ = strconv.Atoi(matches[2])
+			}
+			
+			if err != nil || quarter < 1 || quarter > 4 {
+				continue
+			}
+			
+			// Convert quarter to first month of quarter
+			month := time.Month((quarter-1)*3 + 1)
+			quarterDate := time.Date(year, month, 1, 0, 0, 0, 0, time.UTC)
+			return quarterDate, qf.format, nil
+		}
+	}
+	
+	return time.Time{}, "", fmt.Errorf("not a quarter format")
+}
+
+// parseMultilingualDate handles dates with multilingual month names
+func parseMultilingualDate(dateStr string) (time.Time, string, error) {
+	lower := strings.ToLower(dateStr)
+	
+	// Try to find month names in different languages
+	for monthName, month := range monthNames {
+		if strings.Contains(lower, monthName) {
+			// Try various patterns with this month name
+			patterns := []string{
+				fmt.Sprintf(`(\d{1,2})\s+%s\s+(\d{2,4})`, monthName),
+				fmt.Sprintf(`%s\s+(\d{1,2}),?\s+(\d{2,4})`, monthName),
+				fmt.Sprintf(`(\d{1,2})\.?\s+%s\.?\s+(\d{2,4})`, monthName),
+				fmt.Sprintf(`(\d{1,2})\s+de\s+%s\s+de\s+(\d{2,4})`, monthName), // Spanish "de"
+			}
+			
+			for _, pattern := range patterns {
+				re := regexp.MustCompile(pattern)
+				matches := re.FindStringSubmatch(lower)
+				if matches != nil {
+					var day, year int
+					var err error
+					
+					if strings.Contains(pattern, "de") {
+						// Spanish format with "de"
+						day, err = strconv.Atoi(matches[1])
+						if err != nil {
+							continue
+						}
+						year, err = strconv.Atoi(matches[2])
+						if err != nil {
+							continue
+						}
+					} else if strings.Contains(pattern, `%s\s+\(\d`) {
+						// Month first format
+						day, err = strconv.Atoi(matches[1])
+						if err != nil {
+							continue
+						}
+						year, err = strconv.Atoi(matches[2])
+						if err != nil {
+							continue
+						}
+					} else {
+						// Day first format
+						day, err = strconv.Atoi(matches[1])
+						if err != nil {
+							continue
+						}
+						year, err = strconv.Atoi(matches[2])
+						if err != nil {
+							continue
+						}
+					}
+					
+					// Handle 2-digit years
+					if year < 100 {
+						if year < 50 {
+							year += 2000
+						} else {
+							year += 1900
+						}
+					}
+					
+					date := time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+					return date, "multilingual_" + monthName, nil
+				}
+			}
+		}
+	}
+	
+	return time.Time{}, "", fmt.Errorf("not a multilingual date format")
 }
