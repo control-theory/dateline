@@ -1,3 +1,30 @@
+// Package dateline provides comprehensive date and time parsing capabilities for Go.
+// It can detect and parse dates/times from strings in over 150+ different formats,
+// including ISO 8601, RFC formats, Unix timestamps, relative dates, and multilingual dates.
+//
+// The parser automatically detects the format and can optionally remove the parsed
+// date from the original string. It supports finding multiple dates in a single string
+// and handles various timezone formats.
+//
+// Basic usage:
+//
+//	result, err := dateline.Parse("Meeting on March 15, 2024 at 2:30 PM", false)
+//	if err != nil {
+//	    log.Fatal(err)
+//	}
+//	fmt.Printf("Parsed: %s\n", result.Time.Format("2006-01-02 15:04:05"))
+//
+// Find all dates:
+//
+//	results, err := dateline.FindAllDates("From 2024-01-01 to 2024-12-31")
+//	for _, r := range results {
+//	    fmt.Printf("Found: %s\n", r.Time)
+//	}
+//
+// Remove date from string:
+//
+//	result, err := dateline.Parse("Error on 2024-03-15 - investigate", true)
+//	fmt.Println(result.StringWithout) // "Error on  - investigate"
 package dateline
 
 import (
@@ -8,16 +35,40 @@ import (
 	"time"
 )
 
+// ParseResult contains the results of parsing a date/time from a string.
+// It includes the parsed time value, the format used, position information,
+// and optionally the string with the date removed.
 type ParseResult struct {
-	Time          time.Time
-	Format        string
-	OriginalText  string
-	StartIndex    int
-	EndIndex      int
-	ParsedString  string
+	// Time is the parsed time.Time value
+	Time time.Time
+	
+	// Format indicates which format pattern was used for parsing
+	// (e.g., "iso_week", "unix", "relative", "2006-01-02", etc.)
+	Format string
+	
+	// OriginalText is the complete input string that was parsed
+	OriginalText string
+	
+	// StartIndex is the character position where the date starts in the original string
+	// (0 if the entire string was parsed)
+	StartIndex int
+	
+	// EndIndex is the character position where the date ends in the original string
+	// (0 if the entire string was parsed)
+	EndIndex int
+	
+	// ParsedString is the actual substring that was successfully parsed as a date
+	ParsedString string
+	
+	// StringWithout is the original string with the parsed date removed
+	// (only populated if removal was requested)
 	StringWithout string
 }
 
+// commonFormats contains the list of time format patterns to try when parsing.
+// These use Go's time format syntax where the reference time is:
+// Mon Jan 2 15:04:05 MST 2006, which is Unix time 1136239445.
+// The formats are tried in order, so more specific formats should come first.
 var commonFormats = []string{
 	// ISO 8601 and variants (including Go reference format)
 	"2006-01-02T15:04:05Z07:00",
@@ -159,6 +210,9 @@ var commonFormats = []string{
 	"3:04p",
 }
 
+// monthNames maps month names in various languages to Go's time.Month values.
+// Used for parsing dates with non-English month names.
+// All keys should be lowercase for case-insensitive matching.
 var monthNames = map[string]time.Month{
 	"january": time.January, "jan": time.January,
 	"february": time.February, "feb": time.February,
@@ -198,6 +252,10 @@ var monthNames = map[string]time.Month{
 	"outubro": time.October, "novembro": time.November,
 }
 
+// dateRegexes contains compiled regular expressions for finding potential dates
+// in text. These patterns are tried in order to locate date-like strings which
+// are then passed to tryParseDate for actual parsing.
+// The patterns are ordered with more specific formats first to avoid false matches.
 var dateRegexes = []*regexp.Regexp{
 	// Bracketed formats (priority - check first)
 	regexp.MustCompile(`\[\d{1,2}/(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/\d{4}:\d{2}:\d{2}:\d{2}\s+[+-]\d{4}\]`),
@@ -253,6 +311,29 @@ var dateRegexes = []*regexp.Regexp{
 	regexp.MustCompile(`\b\d{4}[_\-\.]\d{2}[_\-\.]\d{2}[_\-]\d{2}[_\-]\d{2}[_\-]\d{2}\b`),
 }
 
+// Parse attempts to find and parse a date/time from the input string.
+// It tries multiple parsing strategies in order:
+//   1. Relative dates (e.g., "today", "yesterday", "2 days ago")
+//   2. Standard formats (150+ predefined formats)
+//   3. Pattern matching using regular expressions
+//   4. Unix timestamps (seconds, milliseconds, microseconds, nanoseconds)
+//
+// The removeDate parameter determines whether the parsed date should be removed
+// from the original string. If true, the StringWithout field will contain the
+// input with the date removed.
+//
+// Returns a ParseResult with the parsed time and metadata, or an error if no
+// date could be found.
+//
+// Example:
+//
+//	result, err := Parse("Meeting on 2024-03-15 at 3pm", false)
+//	if err != nil {
+//	    return err
+//	}
+//	fmt.Println(result.Time)         // 2024-03-15 00:00:00 +0000 UTC
+//	fmt.Println(result.ParsedString) // "2024-03-15"
+//	fmt.Println(result.StartIndex)   // 11
 func Parse(input string, removeDate bool) (*ParseResult, error) {
 	result := &ParseResult{
 		OriginalText: input,
@@ -345,6 +426,10 @@ func Parse(input string, removeDate bool) (*ParseResult, error) {
 	return nil, fmt.Errorf("no date/time found in input string")
 }
 
+// tryParseDate attempts to parse a date string using multiple strategies.
+// It tries ISO week formats, quarter formats, bracketed formats, common formats,
+// multilingual dates, and various normalizations.
+// Returns the parsed time, the format identifier used, and an error if parsing failed.
 func tryParseDate(dateStr string) (time.Time, string, error) {
 	// Clean the string
 	dateStr = strings.TrimSpace(dateStr)
@@ -401,6 +486,10 @@ func tryParseDate(dateStr string) (time.Time, string, error) {
 	return time.Time{}, "", fmt.Errorf("unable to parse date: %s", dateStr)
 }
 
+// parseRelativeDate handles natural language date expressions like "today", "yesterday",
+// "2 days ago", "next Friday", etc. It supports various relative time expressions
+// and day names with "last" or "next" prefixes.
+// Returns the calculated time and true if successful, or zero time and false if not a relative date.
 func parseRelativeDate(input string) (time.Time, bool) {
 	lower := strings.ToLower(strings.TrimSpace(input))
 	now := time.Now()
@@ -502,6 +591,11 @@ func parseRelativeDate(input string) (time.Time, bool) {
 	return time.Time{}, false
 }
 
+// parseUnixTimestamp attempts to parse a string as a Unix timestamp.
+// It automatically detects whether the timestamp is in seconds, milliseconds,
+// microseconds, or nanoseconds based on the number of digits.
+// Also handles timestamps with @ prefix and floating-point timestamps.
+// Returns the parsed time and true if successful, or zero time and false if not a timestamp.
 func parseUnixTimestamp(s string) (time.Time, bool) {
 	// Remove @ prefix if present
 	s = strings.TrimPrefix(s, "@")
@@ -541,6 +635,10 @@ func parseUnixTimestamp(s string) (time.Time, bool) {
 	return time.Time{}, false
 }
 
+// findUnixTimestamp searches for Unix timestamps within a larger string.
+// It looks for 10-19 digit numbers (with or without @ prefix) that could
+// represent timestamps in seconds, milliseconds, microseconds, or nanoseconds.
+// Returns the parsed time, start position, end position, and true if found.
 func findUnixTimestamp(input string) (time.Time, int, int, bool) {
 	// Look for 10-19 digit numbers that could be Unix timestamps
 	re := regexp.MustCompile(`\b\d{10,19}\b`)
@@ -563,7 +661,21 @@ func findUnixTimestamp(input string) (time.Time, int, int, bool) {
 	return time.Time{}, 0, 0, false
 }
 
-// ParseWithOptions provides more control over parsing behavior
+// ParseWithOptions provides more control over parsing behavior through functional options.
+// This allows for customization of timezone handling and other parsing parameters.
+//
+// Available options:
+//   - WithDateRemoval(bool): Controls whether to remove the date from the string
+//   - WithLocation(*time.Location): Sets the timezone for parsing ambiguous times
+//
+// Example:
+//
+//	nyc, _ := time.LoadLocation("America/New_York")
+//	result, err := ParseWithOptions(
+//	    "Meeting at 3pm tomorrow",
+//	    WithLocation(nyc),
+//	    WithDateRemoval(true),
+//	)
 func ParseWithOptions(input string, opts ...ParseOption) (*ParseResult, error) {
 	config := &parseConfig{
 		removeDate: false,
@@ -587,26 +699,58 @@ func ParseWithOptions(input string, opts ...ParseOption) (*ParseResult, error) {
 	return result, nil
 }
 
+// parseConfig holds configuration options for parsing
 type parseConfig struct {
 	removeDate bool
 	location   *time.Location
 }
 
+// ParseOption is a functional option type for configuring parsing behavior
 type ParseOption func(*parseConfig)
 
+// WithDateRemoval returns a ParseOption that controls whether the parsed date
+// should be removed from the original string.
+//
+// Example:
+//
+//	result, _ := ParseWithOptions(text, WithDateRemoval(true))
+//	fmt.Println(result.StringWithout) // Original text with date removed
 func WithDateRemoval(remove bool) ParseOption {
 	return func(c *parseConfig) {
 		c.removeDate = remove
 	}
 }
 
+// WithLocation returns a ParseOption that sets the timezone location for
+// parsing ambiguous times that don't include timezone information.
+//
+// Example:
+//
+//	tokyo, _ := time.LoadLocation("Asia/Tokyo")
+//	result, _ := ParseWithOptions("3:00 PM", WithLocation(tokyo))
 func WithLocation(loc *time.Location) ParseOption {
 	return func(c *parseConfig) {
 		c.location = loc
 	}
 }
 
-// Helper function to find all dates in a string
+// FindAllDates searches for and parses all dates found in the input string.
+// It processes the string sequentially, finding dates from left to right.
+// Each found date includes its position in the original string.
+//
+// Returns a slice of ParseResult structs, one for each date found, or an
+// error if no dates could be found.
+//
+// Example:
+//
+//	results, err := FindAllDates("From 2024-01-01 to 2024-12-31")
+//	if err != nil {
+//	    return err
+//	}
+//	for _, r := range results {
+//	    fmt.Printf("Date: %s at position [%d:%d]\n",
+//	        r.Time.Format("2006-01-02"), r.StartIndex, r.EndIndex)
+//	}
 func FindAllDates(input string) ([]*ParseResult, error) {
 	var results []*ParseResult
 	remaining := input
@@ -639,7 +783,15 @@ func FindAllDates(input string) ([]*ParseResult, error) {
 	return results, nil
 }
 
-// parseISOWeek parses ISO week date formats like 2024-W11, 2024-W11-5
+// parseISOWeek parses ISO 8601 week date formats.
+// Supports formats like:
+//   - 2024-W11 (year and week number)
+//   - 2024-W11-5 (year, week, and day of week)
+//   - 2024W115 (compact format)
+//
+// The week numbering follows ISO 8601 standards where week 1 is the first
+// week with a Thursday in the new year.
+// Returns the calculated date, format identifier, and any error.
 func parseISOWeek(dateStr string) (time.Time, string, error) {
 	// 2024-W11 format
 	weekRe := regexp.MustCompile(`^(\d{4})-W(\d{1,2})$`)
@@ -703,7 +855,17 @@ func parseISOWeek(dateStr string) (time.Time, string, error) {
 	return time.Time{}, "", fmt.Errorf("not an ISO week format")
 }
 
-// parseQuarter parses quarter formats like Q1 2024, 2024 Q1, etc.
+// parseQuarter parses business quarter date formats.
+// Supports various formats including:
+//   - Q1 2024
+//   - 2024 Q1
+//   - 2024Q1
+//   - 1Q2024
+//   - Q1/2024 or Q1-2024
+//
+// Quarters are mapped to the first day of the quarter:
+// Q1 = January 1, Q2 = April 1, Q3 = July 1, Q4 = October 1
+// Returns the first day of the quarter, format identifier, and any error.
 func parseQuarter(dateStr string) (time.Time, string, error) {
 	quarterFormats := []struct {
 		re     *regexp.Regexp
@@ -748,7 +910,18 @@ func parseQuarter(dateStr string) (time.Time, string, error) {
 	return time.Time{}, "", fmt.Errorf("not a quarter format")
 }
 
-// parseMultilingualDate handles dates with multilingual month names
+// parseMultilingualDate handles dates with month names in various languages.
+// Currently supports month names in:
+//   - English (January, Jan)
+//   - Spanish (enero, marzo)
+//   - French (janvier, mars)
+//   - German (Januar, März)
+//   - Italian (gennaio, marzo)
+//   - Portuguese (janeiro, março)
+//
+// It attempts to match various date patterns with these month names,
+// including formats like "15 mars 2024" or "15 de marzo de 2024".
+// Returns the parsed date, format identifier with the month language, and any error.
 func parseMultilingualDate(dateStr string) (time.Time, string, error) {
 	lower := strings.ToLower(dateStr)
 	
